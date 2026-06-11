@@ -1,0 +1,18 @@
+{
+  "name": "twofa-login-agent",
+  "version": "0.1.0",
+  "description": "Agent-friendly Playwright CLI for internal 2FA login sessions with caller-supplied credentials and scraper hooks.",
+  "type": "module",
+  "bin": {
+    "twofa-login": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "install:browsers": "playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "^1.54.0",
+    "yaml": "^2.8.0"
+  },
+  "devDependencies": {}
+}

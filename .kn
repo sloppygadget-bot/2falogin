@@ -1,0 +1,156 @@
+# twofa-login-agent Knowledge Index
+
+This file is a compact, agent-oriented index of the project. Keep it current when changing architecture, commands, config shape, or filesystem layout.
+
+## Project Intent
+
+`twofa-login-agent` is a Linux-headless Node.js CLI for internal sites protected by username/password plus phone 2FA. It does not bypass 2FA. It fills high-confidence login forms with caller-supplied credentials, waits for manual 2FA, stores the authenticated browser session in a Playwright persistent profile, and then lets scraper modules extract key information from authenticated target URLs.
+
+The CLI is designed for AI agents first: normal output is JSON Lines, failures use deterministic exit codes, and scraper modules have a small explicit contract.
+
+## Operating Model
+
+1. A user configures a site in `sites.yaml`.
+2. Credentials are supplied by the caller through CLI flags, env var names, or stdin; this repo does not fetch or store them.
+3. `login` launches a persistent Playwright browser profile for the site.
+4. If the saved profile is already authenticated, the CLI exits successfully.
+5. If login is needed, the CLI either uses configured selectors or conservatively probes the active SSO/login page.
+6. The CLI fills username/password only when fields are high-confidence.
+7. The user completes phone 2FA manually.
+8. Later `run` commands reuse the profile and execute scraper modules against authenticated target URLs.
+
+## Filesystem
+
+```text
+.
+├── .gitignore
+│   └── Ignores dependencies, private local config, browser profiles, auth artifacts, screenshots, logs, and temp files.
+├── .kn
+│   └── This project knowledge index for agents.
+├── README.md
+│   └── User-facing setup, commands, scraper contract, and safety notes.
+├── package.json
+│   └── Node package metadata, CLI bin, dependencies, and scripts.
+├── sites.example.yaml
+│   └── Example site definitions for Mantis and GitLab-style internal services.
+├── scrapers/
+│   ├── mantis.js
+│   │   └── Mantis ticket page exporter. Writes `ticket.md`, `metadata.json`, and optional downloaded assets.
+│   └── page-summary.js
+│       └── Built-in generic scraper returning title, URL, visible text snippet, and links.
+├── src/
+│   ├── cli.js
+│   │   └── Executable command router. Parses flags, emits JSON Lines, maps errors to exit codes.
+│   ├── config.js
+│   │   └── Loads YAML config, validates site basics, resolves relative profile paths.
+│   ├── events.js
+│   │   └── JSON Lines emitter and small redaction helper.
+│   ├── login.js
+│   │   └── Playwright persistent context lifecycle, auth detection, login fill/submit, 2FA wait.
+│   ├── credentials.js
+│   │   └── Resolves caller-supplied username/password from flags, env vars, or stdin.
+│   ├── probe.js
+│   │   └── Conservative login form inspection and field confidence scoring.
+│   └── scrapers.js
+│       └── Dynamic scraper loader from `scrapers/<name>.js`.
+└── test/
+    ├── credentials.test.js
+    │   └── Unit tests for caller-supplied credential resolution.
+    ├── config.test.js
+    │   └── Unit tests for site config mutation.
+    ├── mantis-scraper.test.js
+    │   └── Unit tests for Mantis folder export.
+    └── probe.test.js
+        └── Unit tests for login form confidence analysis.
+```
+
+## Public Interfaces
+
+Commands:
+
+```bash
+twofa-login login --site <name> [--config sites.yaml] [--debug-port 9222]
+twofa-login login --site <name> --username <user> --password-stdin
+twofa-login check --site <name> [--config sites.yaml]
+twofa-login run --site <name> --target-url <url> [--scraper page-summary] [--output <path>] [--download-assets]
+twofa-login probe --url <url> [--debug-port 9222]
+twofa-login site list [--config sites.yaml]
+twofa-login site show --site <name> [--config sites.yaml]
+twofa-login site set --site <name> [site fields...] [--config sites.yaml]
+twofa-login site delete --site <name> [--config sites.yaml]
+```
+
+Config:
+
+```yaml
+sites:
+  name:
+    startUrl: "https://internal.example.com"
+    profileDir: ".profiles/name"
+    login:
+      usernameSelector: "input[name='username']"
+      passwordSelector: "input[name='password']"
+      submitSelector: "button[type='submit']"
+      successSelector: "a[href*='logout']"
+    scraper:
+      default: "page-summary"
+```
+
+Site config mutation:
+
+```bash
+twofa-login site set --site mantis \
+  --start-url https://mantis.internal.example.com \
+  --profile-dir .profiles/mantis \
+  --success-selector "a[href*='logout'], .my-view-page" \
+  --default-scraper mantis
+```
+
+`site set` upserts only provided fields. It may normalize YAML formatting.
+
+Scraper modules:
+
+```js
+export async function scrape({ page, site, targetUrl, emit }) {
+  return { url: page.url(), title: await page.title() };
+}
+```
+
+Mantis scraper output:
+
+```text
+out/MANTIS-123/
+├── ticket.md
+├── metadata.json
+└── assets/        # only when --download-assets is used
+```
+
+The project intentionally does not embed images as base64. Markdown should stay readable for agents; assets are linked or saved as files.
+
+## Exit Codes
+
+```text
+0 success
+1 unexpected failure
+2 authentication required or 2FA pending
+3 ambiguous login form
+4 credentials missing/unreadable
+5 scraper failure
+```
+
+## Security Invariants
+
+- Never store credentials in repo files.
+- Never log username/password values.
+- Treat `.profiles/` as secret material because browser cookies can authenticate.
+- Bind remote debugging to `127.0.0.1` only.
+- Prefer configured selectors; probe only high-confidence forms.
+- Do not auto-click ambiguous SSO/login pages.
+
+## Development Notes
+
+- Use Node ESM modules.
+- Prefer small functions with explicit inputs; this makes agent patches easier.
+- Keep JSON Lines stable because external agents may parse them.
+- Add tests when changing field probing, exit-code mapping, config loading, or secret handling.
+- Do not add first-class Mantis/GitLab scraping to the login engine; add site-specific extraction as scraper modules.

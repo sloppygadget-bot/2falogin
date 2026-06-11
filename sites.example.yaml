@@ -1,0 +1,19 @@
+sites:
+  mantis:
+    startUrl: "https://mantis.internal.example.com"
+    profileDir: ".profiles/mantis"
+    login:
+      usernameSelector: "input[name='username']"
+      passwordSelector: "input[name='password']"
+      submitSelector: "input[type='submit'], button[type='submit']"
+      successSelector: "a[href*='logout'], .my-view-page"
+    scraper:
+      default: "page-summary"
+
+  gitlab:
+    startUrl: "https://gitlab.internal.example.com"
+    profileDir: ".profiles/gitlab"
+    login:
+      successSelector: "a[href*='/-/profile'], [data-testid='user-menu']"
+    scraper:
+      default: "page-summary"

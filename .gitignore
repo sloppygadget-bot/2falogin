@@ -1,0 +1,9 @@
+node_modules/
+.profiles/
+.auth/
+.cache/
+screenshots/
+artifacts/
+sites.yaml
+*.log
+*.tmp
